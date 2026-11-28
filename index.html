@@ -292,7 +292,7 @@
         // 0. CONFIGURATION SUPABASE (OPEN SOURCE & GRATUIT)
         // ==========================================
         const SUPABASE_URL = 'https://qhclynnwgmfkrtfpxksw.supabase.co';
-        const SUPABASE_ANON_KEY = 'Sb_publishable_o982oJbmVS_wTKsbZTKv0w_qUcZBsmN';
+        const SUPABASE_ANON_KEY = 'sb_publishable_o982oJbmVS_wTKsbZTKv0w_qUcZBsmN';
 
         let supabaseClient = null;
         const isSupabaseConfigured = SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 20;
@@ -375,17 +375,19 @@
 
         // Initialisation au chargement de la page
         window.addEventListener('DOMContentLoaded', async () => {
-            updateConnectionBadge();
             await loadState();
             renderAll();
         });
 
-        function updateConnectionBadge() {
+        function updateConnectionBadge(status = 'local', detail = '') {
             const indicator = document.getElementById('db-connection-indicator');
             if (!indicator) return;
-            if (supabaseClient) {
+            if (status === 'connected') {
                 indicator.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
                 indicator.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Base de données partagée active`;
+            } else if (status === 'error') {
+                indicator.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-medium";
+                indicator.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Erreur base de données ${detail ? '(' + escapeHTML(detail) + ')' : ''}`;
             }
         }
 
@@ -414,11 +416,16 @@
                             ranking: row.ranking
                         }));
                     }
+                    updateConnectionBadge('connected');
                     return;
                 } catch (err) {
                     console.error("Erreur Supabase :", err);
-                    showToast("Impossible de joindre la base partagée, bascule en mode local.", "error");
+                    const errMsg = err?.message || err?.code || 'Vérifiez la table SQL';
+                    updateConnectionBadge('error', errMsg);
+                    showToast("Erreur Supabase : " + errMsg, "error");
                 }
+            } else {
+                updateConnectionBadge('local');
             }
 
             // Sinon, repli sur le stockage local du navigateur
