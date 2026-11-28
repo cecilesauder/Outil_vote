@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Répertoire Orchestre - Propositions & Votes</title>
+    <!-- Chargement de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chargement de FontAwesome pour les icônes musicales et d'interface -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Police Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Client officiel Supabase (Open Source) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .drag-item {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .drag-item.dragging {
+            opacity: 0.6;
+            transform: scale(1.02);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+            z-index: 50;
+        }
+        /* Barre de défilement personnalisée */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- En-tête principal -->
+    <header class="bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/10 p-2.5 rounded-xl backdrop-blur-sm border border-white/20">
+                    <i class="fa-solid fa-music text-2xl text-amber-300"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Choix du Répertoire</h1>
+                    <p class="text-xs sm:text-sm text-indigo-200">Propositions, partitions & classement des musiciens</p>
+                </div>
+            </div>
+
+            <!-- Navigation par onglets -->
+            <nav class="flex bg-indigo-950/60 p-1 rounded-xl border border-indigo-700/50 w-full sm:w-auto justify-center">
+                <button onclick="switchTab('vote')" id="tab-vote" class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all bg-white text-indigo-950 shadow-sm">
+                    <i class="fa-solid fa-list-ol mr-1.5"></i> Voter
+                </button>
+                <button onclick="switchTab('summary')" id="tab-summary" class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all text-indigo-200 hover:text-white">
+                    <i class="fa-solid fa-table-list mr-1.5"></i> Répertoire (<span id="count-badge">52</span>)
+                </button>
+                <button onclick="switchTab('results')" id="tab-results" class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all text-indigo-200 hover:text-white">
+                    <i class="fa-solid fa-trophy mr-1.5"></i> Résultats
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Conteneur de notification (remplace alert()) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Contenu principal -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 py-6 sm:px-6 lg:px-8">
+
+        <!-- Bannière d'information du collectif -->
+        <div id="demo-banner" class="mb-6 bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+            <div class="flex items-start gap-3">
+                <i class="fa-solid fa-music text-indigo-600 text-xl mt-0.5"></i>
+                <div class="text-sm text-indigo-950">
+                    <p class="font-semibold">52 propositions du collectif chargées !</p>
+                    <p class="text-indigo-800 mt-0.5">Sélectionnez jusqu'à <strong>10 morceaux favoris</strong> dans le catalogue et classez-les par ordre de préférence (du #1 au #10). Chaque morceau dispose de son lien d'écoute et d'une estimation de partition.</p>
+                </div>
+            </div>
+            <button onclick="switchTab('summary')" class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-xl transition shadow-sm">
+                Voir tout le répertoire
+            </button>
+        </div>
+
+        <!-- ==================== ONGLET 1 : FORMULAIRE DE VOTE ==================== -->
+        <section id="view-vote" class="space-y-6">
+            
+            <!-- Carte d'identification sans compte -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <span class="bg-indigo-100 text-indigo-700 w-7 h-7 rounded-full inline-flex items-center justify-center text-sm">1</span>
+                            Votre profil musicien∙ne / choriste (sans inscription)
+                        </h2>
+                        <p class="text-sm text-slate-500 mt-0.5">Un seul vote est autorisé par personne et par appareil.</p>
+                    </div>
+                    <div id="vote-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Prêt à voter
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="voter-name" class="block text-sm font-medium text-slate-700 mb-1">Prénom & Nom (ou Pseudo) *</label>
+                        <input type="text" id="voter-name" placeholder="Ex: Camille Dupont" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition text-sm">
+                    </div>
+                    <div>
+                        <label for="voter-section" class="block text-sm font-medium text-slate-700 mb-1">Pupitre / Instrument / Chant *</label>
+                        <select id="voter-section" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition text-sm bg-white">
+                            <option value="">-- Sélectionnez votre pupitre --</option>
+                            <option value="Chant / Chœur">Chant / Chœur</option>
+                            <option value="Cordes">Cordes (Violon, Alto, Violoncelle, Contrebasse)</option>
+                            <option value="Bois">Bois (Flûte, Clarinette, Hautbois, Saxophone...)</option>
+                            <option value="Cuivres">Cuivres (Trompette, Cor, Trombone, Tuba...)</option>
+                            <option value="Percussions">Percussions / Batterie</option>
+                            <option value="Claviers / Guitare / Basse">Claviers / Piano / Guitare / Basse</option>
+                            <option value="Direction / Arrangement">Direction / Arrangement / Orga</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Zone de sélection & classement Top 10 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Colonne Gauche : Catalogue des 52 propositions -->
+                <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col">
+                    <div class="mb-4">
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <span class="bg-indigo-100 text-indigo-700 w-7 h-7 rounded-full inline-flex items-center justify-center text-sm">2</span>
+                            Choisissez vos morceaux coups de cœur (max 10)
+                        </h2>
+                        <p class="text-sm text-slate-500 mt-0.5">Écoutez les extraits et cliquez sur <strong>+ Ajouter</strong> pour les placer dans votre classement.</p>
+                    </div>
+
+                    <!-- Barre de recherche & filtre rapide dans le vote -->
+                    <div class="flex flex-col sm:flex-row gap-2 mb-4">
+                        <div class="relative flex-grow">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input type="text" id="vote-search" oninput="renderVoteCatalog()" placeholder="Filtrer les 52 morceaux..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <select id="vote-sheet-filter" onchange="renderVoteCatalog()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="all">Toutes partitions</option>
+                            <option value="orchestra">🟣 Orchestre / Fanfare</option>
+                            <option value="choir">🟠 Chœurs</option>
+                            <option value="musicians">🟢 Musicien∙ne∙s / Piano</option>
+                            <option value="missing">🔴 Pas de partition</option>
+                        </select>
+                    </div>
+
+                    <!-- Liste scrollable des morceaux disponibles -->
+                    <div id="vote-catalog-list" class="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
+                        <!-- Généré par JS -->
+                    </div>
+                </div>
+
+                <!-- Colonne Droite : Mon Top 10 ordonné -->
+                <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border-2 border-indigo-100 p-5 sm:p-6 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <span class="bg-indigo-600 text-white w-7 h-7 rounded-full inline-flex items-center justify-center text-sm">3</span>
+                                Mon classement (<span id="selected-count">0</span>/10)
+                            </h2>
+                            <button onclick="clearRanking()" id="clear-ranking-btn" class="text-xs text-slate-400 hover:text-rose-600 transition hidden">
+                                Tout vider
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-4">
+                            En <strong>#1</strong> = celui que vous avez le plus envie de jouer/chanter (10 pts), jusqu'au <strong>#10</strong> (1 pt). Glissez ou utilisez les flèches pour réordonner.
+                        </p>
+
+                        <!-- Liste ordonnable du Top 10 -->
+                        <div id="ranking-list" class="space-y-2.5 min-h-[250px]">
+                            <!-- Généré dynamiquement par JS -->
+                        </div>
+                    </div>
+
+                    <!-- Bouton de validation -->
+                    <div class="mt-6 pt-4 border-t border-slate-100 space-y-3">
+                        <p class="text-xs text-slate-500 flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-halved text-indigo-500"></i>
+                            Anti-doublon actif : votre classement sera verrouillé après validation.
+                        </p>
+                        <button id="submit-vote-btn" onclick="submitVote()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-5 py-3 rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-check-to-slot"></i> Valider mon classement définitif
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ==================== ONGLET 2 : RÉSUMÉ DU DOCUMENT ==================== -->
+        <section id="view-summary" class="hidden space-y-6">
+            <!-- Statistiques rapides -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3" id="summary-stats">
+                <!-- Généré par JS -->
+            </div>
+
+            <!-- Filtres et recherche -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row gap-3 justify-between items-center">
+                <div class="relative w-full sm:w-80">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text" id="search-input" oninput="renderSummaryTable()" placeholder="Rechercher un titre, compositeur, arrangeur..." class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                    <select id="filter-sheet" onchange="renderSummaryTable()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="all">Toutes les catégories de partitions</option>
+                        <option value="orchestra">🟣 Dispo Orchestre / Fanfare</option>
+                        <option value="choir">🟠 Dispo Choristes</option>
+                        <option value="musicians">🟢 Dispo Musicien∙ne∙s / Piano</option>
+                        <option value="missing">🔴 Pas de partition renseignée</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tableau récapitulatif lisible -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="py-3.5 px-4">Morceau & Composition</th>
+                                <th class="py-3.5 px-4">Arrangement / Répertoire</th>
+                                <th class="py-3.5 px-4">Écoute</th>
+                                <th class="py-3.5 px-4">Estimation Partitions</th>
+                                <th class="py-3.5 px-4 text-center">Votes CryptPad</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summary-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Généré par JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ONGLET 3 : RÉSULTATS EN DIRECT ==================== -->
+        <section id="view-results" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-900">Classement Général de l'Orchestre</h2>
+                        <p class="text-sm text-slate-500">Calculé selon la méthode de Borda (le #1 reçoit le maximum de points).</p>
+                    </div>
+                    <div class="bg-indigo-50 text-indigo-800 px-4 py-2 rounded-xl text-sm font-semibold border border-indigo-100">
+                        <i class="fa-solid fa-users mr-1.5"></i> <span id="total-voters-count">0</span> votant(s) enregistré(s)
+                    </div>
+                </div>
+
+                <div id="results-container" class="space-y-4">
+                    <!-- Généré par JS -->
+                </div>
+            </div>
+
+            <!-- Liste des votants (transparence anti-doublon) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-base font-bold text-slate-900 mb-3">Musiciens ayant déjà participé</h3>
+                <div id="voters-list" class="flex flex-wrap gap-2">
+                    <!-- Généré par JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-12">
+        <div class="max-w-6xl mx-auto px-4 text-center text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-center gap-2">
+            <span>Outil de vote préférentiel du collectif • Aucune création de compte requise</span>
+            <span id="db-connection-indicator" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Mode aperçu local
+            </span>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 0. CONFIGURATION SUPABASE (OPEN SOURCE & GRATUIT)
+        // ==========================================
+        const SUPABASE_URL = 'https://qhclynnwgmfkrtfpxksw.supabase.co';
+        const SUPABASE_ANON_KEY = 'Sb_publishable_o982oJbmVS_wTKsbZTKv0w_qUcZBsmN';
+
+        let supabaseClient = null;
+        const isSupabaseConfigured = SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 20;
+
+        if (isSupabaseConfigured && window.supabase) {
+            supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        }
+
+        // ==========================================
+        // 1. DONNÉES DU COLLECTIF (52 MORCEAUX)
+        // ==========================================
+        // 1. DONNÉES DU COLLECTIF (EXTRAITES DU CRYPTPAD)
+        // ==========================================
+        const defaultSongs = [
+            { id: 's1', title: "L'Hymne à la joie", artist: "Beethoven", style: "Répertoire ONM", link: "", sheetStatus: "orchestra", sheetEstimate: "ONM à demander", sheetLink: "", initialVotes: 6 },
+            { id: 's2', title: "Les loups sont entrés dans Paris", artist: "Serge Reggiani", style: "Chanson / Chœur", link: "https://www.youtube.com/watch?v=BKPaQF0SVOo&list=RDBKPaQF0SVOo&start_radio=1", sheetStatus: "choir", sheetEstimate: "Partition dispo • M. adaptation pour chœur 3 voix", sheetLink: "", initialVotes: 4 },
+            { id: 's3', title: "Le chant des femmes (Hymne des femmes)", artist: "Sur la musique du Chant des marais", style: "Chant de lutte", link: "https://music.youtube.com/watch?v=8VCcrRY3PKU&list=OLAK5uy_lr47i6zpSIPVTjtJs1gGIDq4dZpi8TiH8", sheetStatus: "musicians", sheetEstimate: "M. 2 instruments", sheetLink: "", initialVotes: 4 },
+            { id: 's4', title: "Le temps des cerises", artist: "Antoine Renard / Jean-Baptiste Clément", style: "Chanson / Orchestre", link: "https://youtu.be/jNojUzsBbME?si=P3JsBSqiTZZN8q87", sheetStatus: "orchestra", sheetEstimate: "Partition dispo • M. Orchestre", sheetLink: "", initialVotes: 3 },
+            { id: 's5', title: "Va, pensiero (Chœur des esclaves)", artist: "Giuseppe Verdi", style: "Classique / Opéra", link: "https://youtu.be/aiSSz0snWzA?si=S332mzlkLd2mfHYC", sheetStatus: "orchestra", sheetEstimate: "Partition orchestre Gaëlle", sheetLink: "", initialVotes: 3 },
+            { id: 's6', title: "Hasta siempre", artist: "Carlos Puebla", style: "Chant révolutionnaire", link: "https://www.youtube.com/watch?v=0k8xMiZp588&list=RD0k8xMiZp588&start_radio=1", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 3 },
+            { id: 's7', title: "Dirty Old Town", artist: "Arr. Fanfare Invisible", style: "Folk / Fanfare", link: "https://fanfareinvisible.frama.space/s/partitions?dir=/Dirty Old Town&editing=false&openfile=true", sheetStatus: "orchestra", sheetEstimate: "Partitions Fanfare Invisible", sheetLink: "https://fanfareinvisible.frama.space/s/partitions?dir=/Dirty%20Old%20Town", initialVotes: 3 },
+            { id: 's8', title: "El Cumbanchero", artist: "Rafael Hernández", style: "Répertoire ONM", link: "", sheetStatus: "orchestra", sheetEstimate: "Répertoire ONM", sheetLink: "", initialVotes: 2 },
+            { id: 's9', title: "Bink's no Sake (Le bon rhum de Binks)", artist: "Kohei Tanaka / Eiichiro Oda (One Piece)", style: "Anime / Festif", link: "https://musescore.com/user/54336942/scores/11831911", sheetStatus: "orchestra", sheetEstimate: "Partition MuseScore", sheetLink: "https://musescore.com/user/54336942/scores/11831911", initialVotes: 2 },
+            { id: 's10', title: "We Shall Overcome", artist: "Joan Baez • Arr. Fanfare Invisible", style: "Gospel / Protest song", link: "https://fanfareinvisible.frama.space/s/partitions?dir=/We%20Shall%20Overcome/enregistrements%20r%C3%A9p%C3%A9titions", sheetStatus: "orchestra", sheetEstimate: "Partitions Fanfare Invisible", sheetLink: "https://fanfareinvisible.frama.space/s/partitions?dir=/We%20Shall%20Overcome", initialVotes: 2 },
+            { id: 's11', title: "Let the Sunshine In", artist: "Arr. Fanfare Invisible", style: "Comédie musicale / Fanfare", link: "", sheetStatus: "orchestra", sheetEstimate: "Partitions Fanfare Invisible", sheetLink: "https://fanfareinvisible.frama.space/s/partitions?dir=/Let%20The%20Sun%20Shine%20In", initialVotes: 2 },
+            { id: 's12', title: "Sans la nommer", artist: "Georges Moustaki", style: "Chanson française", link: "https://www.youtube.com/watch?v=fgKEXKwpx0g&list=RDfgKEXKwpx0g&start_radio=1", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 2 },
+            { id: 's13', title: "Another Brick in the Wall (Part 2)", artist: "Pink Floyd", style: "Rock", link: "https://www.youtube.com/watch?v=34ZmKbe5oG4&list=RD34ZmKbe5oG4&start_radio=1", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 2 },
+            { id: 's14', title: "Hey You", artist: "Pink Floyd (The Wall)", style: "Rock", link: "https://www.youtube.com/watch?v=pPrte-OhUh4&list=RDpPrte-OhUh4&start_radio=1", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 2 },
+            { id: 's15', title: "Gracias a la vida", artist: "Violeta Parra / Mercedes Sosa", style: "Nueva Canción", link: "https://www.youtube.com/watch?v=iewZFTKNDYE&list=RDiewZFTKNDYE&start_radio=1", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 2 },
+            { id: 's16', title: "Le Chant des partisans", artist: "Arr. Leny Escudero / Zebda", style: "Chant de résistance", link: "https://youtu.be/4-CNE0Mw4lI?si=GAfd3y4dVv-HaCtt", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 2 },
+            { id: 's17', title: "Grândola, Vila Morena", artist: "Zeca Afonso • Arr. Fanfare Invisible", style: "Chant révolutionnaire", link: "", sheetStatus: "orchestra", sheetEstimate: "Partitions Fanfare Invisible", sheetLink: "https://fanfareinvisible.frama.space/s/partitions?dir=/Gr%C3%A2ndola%20Vila%20Morena", initialVotes: 2 },
+            { id: 's18', title: "Russians (2022)", artist: "Sting & Ramiro Belgardt (violoncelle)", style: "Pop / Classique", link: "https://www.youtube.com/watch?v=6w3037nq23o&t=56s", sheetStatus: "orchestra", sheetEstimate: "Partition MuseScore", sheetLink: "https://musescore.com/user/6795656/scores/7711385", initialVotes: 2 },
+            { id: 's19', title: "Entre morir y no morir", artist: "Sergio Ortega (poème Pablo Neruda) • Arr. Kato Rodriguez", style: "Chœur latino-américain", link: "https://youtu.be/GGc_jbr9ny4?si=5vezqZQGzAr4TDFa", sheetStatus: "choir", sheetEstimate: "Gabrielle - chœur 4 voix", sheetLink: "", initialVotes: 1 },
+            { id: 's20', title: "Caminos de libertad", artist: "Juan Tamayo • Arr. Kato Rodriguez", style: "Chœur latino-américain", link: "https://youtu.be/s7HgmGwlBe0?si=-Gbj7zLmxpHBPIys", sheetStatus: "choir", sheetEstimate: "Gabrielle - chœur 3 voix", sheetLink: "", initialVotes: 1 },
+            { id: 's21', title: "La muralla", artist: "Quilapayún", style: "Nueva Canción", link: "https://youtu.be/Y4QFdfXi4L4?si=96-umIiaTiOaEmuB", sheetStatus: "choir", sheetEstimate: "Gabrielle - chœur 2 voix", sheetLink: "", initialVotes: 1 },
+            { id: 's22', title: "Palimpsesto", artist: "Patricio Manns / Horacio Salinas", style: "Nueva Canción", link: "https://youtu.be/9NH1YS-Asc8?si=DDuCOg-P-b9QtefC", sheetStatus: "choir", sheetEstimate: "Gabrielle - chœur 2 voix", sheetLink: "", initialVotes: 1 },
+            { id: 's23', title: "El monte y el río", artist: "Poème Pablo Neruda / Musique Kato Rodriguez", style: "Chœur latino-américain", link: "https://youtu.be/3gLyngdcoVc?si=NGOyfVb9EkrlUESc", sheetStatus: "choir", sheetEstimate: "Gabrielle - chœur 2 voix", sheetLink: "", initialVotes: 1 },
+            { id: 's24', title: "I Don't Wanna Be a Soldier", artist: "John Lennon", style: "Rock / Anti-guerre", link: "https://www.youtube.com/watch?v=v9j7oWUuH18", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 1 },
+            { id: 's25', title: "Strange Fruit", artist: "Billie Holiday", style: "Jazz / Blues", link: "https://www.youtube.com/watch?v=Web007rzSOI&list=RDWeb007rzSOI&start_radio=1", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 1 },
+            { id: 's26', title: "Le jour de clarté", artist: "Graeme Allwright", style: "Folk / Chanson", link: "https://www.youtube.com/watch?v=-0F03cdHbDU&list=RD-0F03cdHbDU&start_radio=1", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's27', title: "Imaste Dio (Nous sommes deux)", artist: "Mikis Theodorakis / Georges Moustaki", style: "Chanson grecque / française", link: "https://www.youtube.com/watch?v=SbIpRZbz000", sheetStatus: "musicians", sheetEstimate: "Accords (La Boîte à chansons)", sheetLink: "", initialVotes: 1 },
+            { id: 's28', title: "Un jour, un jour", artist: "Jean Ferrat / Louis Aragon", style: "Chanson française", link: "https://www.youtube.com/watch?v=nBTYbtOLlc4", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 1 },
+            { id: 's29', title: "La complainte des faucheurs de Colmar", artist: "Traditionnel / Lutte", style: "Chant de lutte", link: "https://www.youtube.com/watch?v=9Abzc_sodA8&list=RD9Abzc_sodA8&start_radio=1", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's30', title: "J'entends, j'entends", artist: "Jean Ferrat / Louis Aragon", style: "Chanson française", link: "https://www.youtube.com/watch?v=6tdKxfTWCOE", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 1 },
+            { id: 's31', title: "Herminda de la Victoria", artist: "Víctor Jara", style: "Nueva Canción", link: "https://www.youtube.com/watch?v=4wXosWpYEKE", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 1 },
+            { id: 's32', title: "El aparecido", artist: "Víctor Jara", style: "Nueva Canción", link: "https://www.youtube.com/watch?v=HBUlA2Vcyi0", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 1 },
+            { id: 's33', title: "El Paso del Ebro", artist: "Arr. Leny Escudero / Zebda", style: "Chant républicain espagnol", link: "https://youtu.be/Do0tJvle17E?si=5LbudlcTANLevc6L", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's34', title: "We Are!", artist: "One Piece", style: "Anime / Énergique", link: "https://youtu.be/s-2b5Kpv3Ow?feature=shared", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's35', title: "Fischia il vento", artist: "Chant partisan italien", style: "Chant de résistance", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's36', title: "La semaine sanglante", artist: "Jean-Baptiste Clément", style: "Chant de la Commune", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's37', title: "Ah ! ça ira", artist: "Chant révolutionnaire", style: "Révolution française", link: "", sheetStatus: "musicians", sheetEstimate: "Gabrielle - piano", sheetLink: "", initialVotes: 1 },
+            { id: 's38', title: "Les rois du monde", artist: "Gérard Presgurvic (Roméo & Juliette)", style: "Comédie musicale", link: "https://www.youtube.com/watch?v=Lk1rGk34mss", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's39', title: "La rue des Lilas", artist: "Proposition collectif", style: "Chanson", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's40', title: "Pirates des Caraïbes (Hissons nos couleurs)", artist: "Hans Zimmer / Gore Verbinski", style: "Musique de film", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's41', title: "Sunday Bloody Sunday", artist: "U2", style: "Rock engagé", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's42', title: "Allons enfants de la Matrie", artist: "Marcia", style: "Chant engagé / Féministe", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's43', title: "Hexagone (Remix)", artist: "Renaud / Andréa", style: "Chanson engagée", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's44', title: "L'aigle noir", artist: "Barbara", style: "Chanson française", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 1 },
+            { id: 's45', title: "Mi unicornio azul", artist: "Silvio Rodríguez", style: "Nueva Trova cubaine", link: "https://youtu.be/Uq2iZQnD4VE?si=g94QwHG5uuAg1Z0g", sheetStatus: "musicians", sheetEstimate: "Gabrielle - piano", sheetLink: "", initialVotes: 0 },
+            { id: 's46', title: "Nos volveremos a ver", artist: "La Raíz", style: "Ska / Rock festif espagnol", link: "https://youtu.be/CK_HCRUXnuo?si=61hc8860qUHflLJp", sheetStatus: "musicians", sheetEstimate: "Gabrielle - piano", sheetLink: "", initialVotes: 0 },
+            { id: 's47', title: "Rabo de nube", artist: "Silvio Rodríguez", style: "Nueva Trova cubaine", link: "https://youtu.be/RIkFZDk1EoY?si=Wm5S0MsZA19hD3xd", sheetStatus: "musicians", sheetEstimate: "Gabrielle - piano", sheetLink: "", initialVotes: 0 },
+            { id: 's48', title: "La Carmagnole", artist: "Chant révolutionnaire", style: "Révolution française", link: "", sheetStatus: "musicians", sheetEstimate: "Gabrielle - piano", sheetLink: "", initialVotes: 0 },
+            { id: 's49', title: "Le Chant du départ", artist: "Étienne Méhul / Marie-Joseph Chénier", style: "Chant historique", link: "", sheetStatus: "musicians", sheetEstimate: "Gabrielle - piano", sheetLink: "", initialVotes: 0 },
+            { id: 's50', title: "Amis, dessous la cendre", artist: "Serge Utgé-Royo", style: "Chanson engagée", link: "https://www.youtube.com/watch?v=jMk673yHrJE", sheetStatus: "musicians", sheetEstimate: "Partition dispo", sheetLink: "", initialVotes: 0 },
+            { id: 's51', title: "Libertat", artist: "Proposition collectif", style: "Chant occitan / Liberté", link: "", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 0 },
+            { id: 's52', title: "Sheel Sheel Ya Ajmal Sheel", artist: "Ahmed Muin Abu Amsha & Gaza Birds Singing", style: "Chant solidaire", link: "https://share.google/Npily341OtQNMNrGr", sheetStatus: "missing", sheetEstimate: "Pas de partition renseignée", sheetLink: "", initialVotes: 0 }
+        ];
+
+        // ==========================================
+        // 2. ÉTAT DE L'APPLICATION & PERSISTANCE
+        // ==========================================
+        const STORAGE_KEY_VOTES = 'orchestra_collective_votes_v2';
+        const STORAGE_KEY_USER_VOTED = 'orchestra_collective_voted_flag_v2';
+        const MAX_RANKING_ITEMS = 10;
+
+        let songs = [...defaultSongs];
+        let userRanking = []; // Contient jusqu'à 10 morceaux sélectionnés et classés par l'utilisateur
+        let votes = [];
+        let hasVoted = false;
+
+        // Initialisation au chargement de la page
+        window.addEventListener('DOMContentLoaded', async () => {
+            updateConnectionBadge();
+            await loadState();
+            renderAll();
+        });
+
+        function updateConnectionBadge() {
+            const indicator = document.getElementById('db-connection-indicator');
+            if (!indicator) return;
+            if (supabaseClient) {
+                indicator.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
+                indicator.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Base de données partagée active`;
+            }
+        }
+
+        async function loadState() {
+            const savedVotedFlag = localStorage.getItem(STORAGE_KEY_USER_VOTED);
+            if (savedVotedFlag) {
+                hasVoted = true;
+                lockVoteInterface(JSON.parse(savedVotedFlag));
+            }
+
+            // Si Supabase est configuré, on récupère tous les votes en temps réel depuis la base partagée
+            if (supabaseClient) {
+                try {
+                    const { data, error } = await supabaseClient
+                        .from('orchestra_votes')
+                        .select('*')
+                        .order('created_at', { ascending: true });
+
+                    if (error) throw error;
+                    if (data) {
+                        votes = data.map(row => ({
+                            id: row.id,
+                            name: row.voter_name,
+                            section: row.voter_section,
+                            timestamp: new Date(row.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }),
+                            ranking: row.ranking
+                        }));
+                    }
+                    return;
+                } catch (err) {
+                    console.error("Erreur Supabase :", err);
+                    showToast("Impossible de joindre la base partagée, bascule en mode local.", "error");
+                }
+            }
+
+            // Sinon, repli sur le stockage local du navigateur
+            const savedVotes = localStorage.getItem(STORAGE_KEY_VOTES);
+            if (savedVotes) {
+                votes = JSON.parse(savedVotes);
+            }
+        }
+
+        // ==========================================
+        // 3. GESTION DES ONGLETS
+        // ==========================================
+        function switchTab(tabName) {
+            const tabs = ['vote', 'summary', 'results'];
+            tabs.forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tabName) {
+                    view.classList.remove('hidden');
+                    btn.classList.add('bg-white', 'text-indigo-950', 'shadow-sm');
+                    btn.classList.remove('text-indigo-200', 'hover:text-white');
+                } else {
+                    view.classList.add('hidden');
+                    btn.classList.remove('bg-white', 'text-indigo-950', 'shadow-sm');
+                    btn.classList.add('text-indigo-200', 'hover:text-white');
+                }
+            });
+
+            if (tabName === 'results') {
+                if (supabaseClient) {
+                    loadState().then(() => renderResults());
+                } else {
+                    renderResults();
+                }
+            }
+            if (tabName === 'summary') renderSummaryTable();
+        }
+
+        function renderAll() {
+            document.getElementById('count-badge').textContent = songs.length;
+            renderVoteCatalog();
+            renderRankingList();
+            renderSummaryStats();
+            renderSummaryTable();
+            renderResults();
+        }
+
+        // ==========================================
+        // 4. FORMULAIRE DE VOTE : CATALOGUE & TOP 10
+        // ==========================================
+        function getSheetBadge(status, customLabel) {
+            const config = {
+                orchestra: {
+                    bg: 'bg-purple-50 text-purple-700 border-purple-200',
+                    icon: 'fa-users-viewfinder',
+                    short: 'Orchestre / Fanfare'
+                },
+                choir: {
+                    bg: 'bg-amber-50 text-amber-800 border-amber-200',
+                    icon: 'fa-microphone-lines',
+                    short: 'Choristes'
+                },
+                musicians: {
+                    bg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    icon: 'fa-file-audio',
+                    short: 'Musicien∙ne∙s'
+                },
+                missing: {
+                    bg: 'bg-rose-50 text-rose-700 border-rose-200',
+                    icon: 'fa-circle-xmark',
+                    short: 'Pas de partition'
+                }
+            };
+            const c = config[status] || config.missing;
+            return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${c.bg}" title="${escapeHTML(customLabel)}">
+                        <i class="fa-solid ${c.icon}"></i> ${escapeHTML(customLabel || c.short)}
+                    </span>`;
+        }
+
+        function renderVoteCatalog() {
+            const container = document.getElementById('vote-catalog-list');
+            const query = (document.getElementById('vote-search')?.value || '').toLowerCase();
+            const sheetFilter = document.getElementById('vote-sheet-filter')?.value || 'all';
+
+            const filtered = songs.filter(s => {
+                const matchText = s.title.toLowerCase().includes(query) ||
+                                  (s.artist && s.artist.toLowerCase().includes(query)) ||
+                                  (s.style && s.style.toLowerCase().includes(query));
+                const matchSheet = sheetFilter === 'all' || s.sheetStatus === sheetFilter;
+                return matchText && matchSheet;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="text-center py-8 text-sm text-slate-400">Aucun morceau ne correspond à votre filtre.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(song => {
+                const rankIndex = userRanking.findIndex(item => item.id === song.id);
+                const isSelected = rankIndex !== -1;
+
+                return `
+                    <div class="p-3 rounded-xl border ${isSelected ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-200 bg-white hover:border-slate-300'} transition flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-grow">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-semibold text-slate-900 text-sm">${escapeHTML(song.title)}</span>
+                                ${song.artist ? `<span class="text-xs text-slate-500">— ${escapeHTML(song.artist)}</span>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                                ${getSheetBadge(song.sheetStatus, song.sheetEstimate)}
+                                ${song.link ? `
+                                    <a href="${escapeHTML(song.link)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-md transition">
+                                        <i class="fa-solid fa-play"></i> Écouter
+                                    </a>
+                                ` : ''}
+                                ${song.sheetLink ? `
+                                    <a href="${escapeHTML(song.sheetLink)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-md transition">
+                                        <i class="fa-solid fa-file-pdf"></i> Partition
+                                    </a>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        <div class="shrink-0">
+                            ${hasVoted ? '' : (isSelected ? `
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">
+                                    #${rankIndex + 1}
+                                </span>
+                            ` : `
+                                <button onclick="addToRanking('${song.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white text-xs font-semibold transition flex items-center gap-1">
+                                    <i class="fa-solid fa-plus"></i> Ajouter
+                                </button>
+                            `)}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addToRanking(songId) {
+            if (hasVoted) return;
+            if (userRanking.some(s => s.id === songId)) return;
+            if (userRanking.length >= MAX_RANKING_ITEMS) {
+                showToast(`Vous avez déjà sélectionné ${MAX_RANKING_ITEMS} morceaux. Retirez-en un pour modifier votre Top 10.`, "info");
+                return;
+            }
+            const song = songs.find(s => s.id === songId);
+            if (song) {
+                userRanking.push(song);
+                renderVoteCatalog();
+                renderRankingList();
+            }
+        }
+
+        function removeFromRanking(index) {
+            if (hasVoted) return;
+            userRanking.splice(index, 1);
+            renderVoteCatalog();
+            renderRankingList();
+        }
+
+        function clearRanking() {
+            if (hasVoted) return;
+            userRanking = [];
+            renderVoteCatalog();
+            renderRankingList();
+        }
+
+        function renderRankingList() {
+            const container = document.getElementById('ranking-list');
+            document.getElementById('selected-count').textContent = userRanking.length;
+            const clearBtn = document.getElementById('clear-ranking-btn');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', userRanking.length === 0 || hasVoted);
+            }
+
+            if (userRanking.length === 0) {
+                container.innerHTML = `
+                    <div class="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center text-slate-400 flex flex-col items-center justify-center h-60">
+                        <i class="fa-solid fa-hand-pointer text-2xl mb-2 text-indigo-300"></i>
+                        <p class="text-sm font-medium text-slate-600">Votre classement est vide</p>
+                        <p class="text-xs mt-1">Cliquez sur <strong>+ Ajouter</strong> à gauche sur vos morceaux préférés (jusqu'à 10).</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+
+            userRanking.forEach((song, index) => {
+                const points = MAX_RANKING_ITEMS - index;
+                const rankBadgeColor = index === 0 ? 'bg-amber-400 text-amber-950 ring-2 ring-amber-200' :
+                                       index === 1 ? 'bg-slate-300 text-slate-800' :
+                                       index === 2 ? 'bg-amber-700 text-white' :
+                                       'bg-indigo-100 text-indigo-800';
+
+                const card = document.createElement('div');
+                card.className = `drag-item bg-slate-50 border ${index === 0 ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200'} rounded-xl p-2.5 flex items-center justify-between gap-2 ${hasVoted ? 'opacity-80' : 'cursor-grab active:cursor-grabbing'}`;
+                card.draggable = !hasVoted;
+                card.dataset.index = index;
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0 flex-grow">
+                        ${!hasVoted ? `<i class="fa-solid fa-grip-vertical text-slate-300 shrink-0"></i>` : ''}
+                        <div class="w-7 h-7 rounded-lg ${rankBadgeColor} font-bold text-xs flex items-center justify-center shrink-0">
+                            #${index + 1}
+                        </div>
+                        <div class="min-w-0 flex-grow">
+                            <p class="font-semibold text-slate-900 text-xs sm:text-sm truncate">${escapeHTML(song.title)}</p>
+                            <p class="text-[11px] text-slate-500 truncate">${escapeHTML(song.artist || song.style)} • <span class="text-indigo-600 font-semibold">${points} pts</span></p>
+                        </div>
+                    </div>
+
+                    ${!hasVoted ? `
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="moveItem(${index}, -1)" ${index === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-30 transition" title="Monter">
+                            <i class="fa-solid fa-chevron-up text-[10px]"></i>
+                        </button>
+                        <button onclick="moveItem(${index}, 1)" ${index === userRanking.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-30 transition" title="Descendre">
+                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                        </button>
+                        <button onclick="removeFromRanking(${index})" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Retirer">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+                    ` : ''}
+                `;
+
+                if (!hasVoted) {
+                    addDragEvents(card);
+                }
+                container.appendChild(card);
+            });
+        }
+
+        function moveItem(index, direction) {
+            if (hasVoted) return;
+            const newIndex = index + direction;
+            if (newIndex < 0 || newIndex >= userRanking.length) return;
+            const temp = userRanking[index];
+            userRanking[index] = userRanking[newIndex];
+            userRanking[newIndex] = temp;
+            renderVoteCatalog();
+            renderRankingList();
+        }
+
+        let draggedIndex = null;
+        function addDragEvents(el) {
+            el.addEventListener('dragstart', (e) => {
+                draggedIndex = Number(el.dataset.index);
+                el.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+            });
+
+            el.addEventListener('dragend', () => {
+                el.classList.remove('dragging');
+                draggedIndex = null;
+            });
+
+            el.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+            });
+
+            el.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const targetIndex = Number(el.dataset.index);
+                if (draggedIndex !== null && draggedIndex !== targetIndex) {
+                    const movedItem = userRanking.splice(draggedIndex, 1)[0];
+                    userRanking.splice(targetIndex, 0, movedItem);
+                    renderVoteCatalog();
+                    renderRankingList();
+                }
+            });
+        }
+
+        // Validation du vote avec contrôle anti-doublon
+        async function submitVote() {
+            if (hasVoted) {
+                showToast("Vous avez déjà enregistré votre vote sur cet appareil.", "error");
+                return;
+            }
+
+            const nameInput = document.getElementById('voter-name').value.trim();
+            const sectionInput = document.getElementById('voter-section').value;
+
+            if (!nameInput) {
+                showToast("Veuillez indiquer votre prénom ou nom avant de valider.", "error");
+                document.getElementById('voter-name').focus();
+                return;
+            }
+            if (!sectionInput) {
+                showToast("Veuillez sélectionner votre pupitre ou instrument.", "error");
+                document.getElementById('voter-section').focus();
+                return;
+            }
+            if (userRanking.length === 0) {
+                showToast("Veuillez sélectionner au moins 1 morceau dans votre classement.", "error");
+                return;
+            }
+
+            const btn = document.getElementById('submit-vote-btn');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Enregistrement en cours...`;
+
+            const rankingIds = userRanking.map(s => s.id);
+            const voteRecord = {
+                id: 'vote-' + Date.now(),
+                name: nameInput,
+                section: sectionInput,
+                timestamp: new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }),
+                ranking: rankingIds
+            };
+
+            // Enregistrement sur Supabase (si configuré)
+            if (supabaseClient) {
+                try {
+                    // Rafraîchir la liste pour vérifier les doublons de nom
+                    const { data: existing } = await supabaseClient
+                        .from('orchestra_votes')
+                        .select('voter_name');
+
+                    if (existing && existing.some(v => v.voter_name.trim().toLowerCase() === nameInput.toLowerCase())) {
+                        showToast(`Un vote a déjà été enregistré au nom de "${nameInput}".`, "error");
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fa-solid fa-check-to-slot"></i> Valider mon classement définitif`;
+                        return;
+                    }
+
+                    const { error } = await supabaseClient
+                        .from('orchestra_votes')
+                        .insert([{
+                            voter_name: nameInput,
+                            voter_section: sectionInput,
+                            ranking: rankingIds
+                        }]);
+
+                    if (error) throw error;
+                    await loadState();
+                } catch (err) {
+                    console.error("Erreur lors de l'envoi :", err);
+                    showToast("Erreur réseau lors de l'enregistrement du vote. Réessayez.", "error");
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fa-solid fa-check-to-slot"></i> Valider mon classement définitif`;
+                    return;
+                }
+            } else {
+                // Mode local (aperçu)
+                const alreadyExists = votes.some(v => v.name.toLowerCase() === nameInput.toLowerCase());
+                if (alreadyExists) {
+                    showToast(`Un vote a déjà été enregistré au nom de "${nameInput}".`, "error");
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fa-solid fa-check-to-slot"></i> Valider mon classement définitif`;
+                    return;
+                }
+                votes.push(voteRecord);
+                localStorage.setItem(STORAGE_KEY_VOTES, JSON.stringify(votes));
+            }
+
+            hasVoted = true;
+            localStorage.setItem(STORAGE_KEY_USER_VOTED, JSON.stringify(voteRecord));
+
+            lockVoteInterface(voteRecord);
+            renderVoteCatalog();
+            renderRankingList();
+            renderResults();
+
+            showToast(`Merci ${nameInput} ! Votre Top ${userRanking.length} a bien été enregistré.`, "success");
+            setTimeout(() => switchTab('results'), 1200);
+        }
+
+        function lockVoteInterface(voteRecord) {
+            document.getElementById('voter-name').value = voteRecord.name;
+            document.getElementById('voter-name').disabled = true;
+            document.getElementById('voter-section').value = voteRecord.section;
+            document.getElementById('voter-section').disabled = true;
+
+            if (voteRecord.ranking) {
+                userRanking = voteRecord.ranking.map(id => songs.find(s => s.id === id)).filter(Boolean);
+            }
+
+            const badge = document.getElementById('vote-status-badge');
+            badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200";
+            badge.innerHTML = `<i class="fa-solid fa-lock"></i> Vote enregistré (${escapeHTML(voteRecord.name)})`;
+
+            const btn = document.getElementById('submit-vote-btn');
+            btn.disabled = true;
+            btn.className = "w-full bg-slate-200 text-slate-500 font-semibold px-5 py-3 rounded-xl cursor-not-allowed flex items-center justify-center gap-2";
+            btn.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600"></i> Vote déjà validé et verrouillé`;
+        }
+
+        // ==========================================
+        // 5. ONGLET RÉSUMÉ DU DOCUMENT
+        // ==========================================
+        function renderSummaryStats() {
+            const total = songs.length;
+            const orchestra = songs.filter(s => s.sheetStatus === 'orchestra').length;
+            const choir = songs.filter(s => s.sheetStatus === 'choir').length;
+            const musicians = songs.filter(s => s.sheetStatus === 'musicians').length;
+            const missing = songs.filter(s => s.sheetStatus === 'missing').length;
+
+            document.getElementById('summary-stats').innerHTML = `
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500 uppercase">Total Propositions</p>
+                    <p class="text-2xl font-bold text-slate-900 mt-1">${total}</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-purple-200 shadow-sm">
+                    <p class="text-xs font-medium text-purple-700 uppercase">🟣 Orchestre / Fanfare</p>
+                    <p class="text-2xl font-bold text-purple-800 mt-1">${orchestra}</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm">
+                    <p class="text-xs font-medium text-amber-700 uppercase">🟠 Choristes</p>
+                    <p class="text-2xl font-bold text-amber-800 mt-1">${choir}</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-emerald-200 shadow-sm">
+                    <p class="text-xs font-medium text-emerald-700 uppercase">🟢 Musicien∙ne∙s</p>
+                    <p class="text-2xl font-bold text-emerald-800 mt-1">${musicians}</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-rose-200 shadow-sm col-span-2 sm:col-span-1">
+                    <p class="text-xs font-medium text-rose-700 uppercase">🔴 Sans partition</p>
+                    <p class="text-2xl font-bold text-rose-800 mt-1">${missing}</p>
+                </div>
+            `;
+        }
+
+        function renderSummaryTable() {
+            const query = (document.getElementById('search-input')?.value || '').toLowerCase();
+            const filter = document.getElementById('filter-sheet')?.value || 'all';
+            const tbody = document.getElementById('summary-table-body');
+
+            const filtered = songs.filter(s => {
+                const matchesSearch = s.title.toLowerCase().includes(query) ||
+                                      (s.artist && s.artist.toLowerCase().includes(query)) ||
+                                      (s.style && s.style.toLowerCase().includes(query)) ||
+                                      (s.sheetEstimate && s.sheetEstimate.toLowerCase().includes(query));
+                const matchesFilter = filter === 'all' || s.sheetStatus === filter;
+                return matchesSearch && matchesFilter;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Aucun morceau ne correspond à votre recherche.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(s => `
+                <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-3.5 px-4">
+                        <div class="font-semibold text-slate-900">${escapeHTML(s.title)}</div>
+                        <div class="text-xs text-slate-500">${escapeHTML(s.artist || 'Compositeur non précisé')}</div>
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <span class="inline-block bg-slate-100 text-slate-700 text-xs px-2.5 py-1 rounded-lg font-medium">
+                            ${escapeHTML(s.style || 'Collectif')}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4">
+                        ${s.link ? `
+                            <a href="${escapeHTML(s.link)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition">
+                                <i class="fa-solid fa-play"></i> Écouter
+                            </a>
+                        ` : `<span class="text-xs text-slate-400 italic">Aucun lien</span>`}
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${getSheetBadge(s.sheetStatus, s.sheetEstimate)}
+                            ${s.sheetLink ? `
+                                <a href="${escapeHTML(s.sheetLink)}" target="_blank" rel="noopener noreferrer" class="text-xs text-indigo-600 hover:underline font-medium">
+                                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Ouvrir
+                                </a>
+                            ` : ''}
+                        </div>
+                    </td>
+                    <td class="py-3.5 px-4 text-center">
+                        ${s.initialVotes > 0 ? `
+                            <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-indigo-100 text-indigo-800 font-bold text-xs">
+                                ${s.initialVotes}
+                            </span>
+                        ` : `<span class="text-xs text-slate-300">0</span>`}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // ==========================================
+        // 6. CALCUL ET AFFICHAGE DES RÉSULTATS
+        // ==========================================
+        function renderResults() {
+            const container = document.getElementById('results-container');
+            const votersList = document.getElementById('voters-list');
+            document.getElementById('total-voters-count').textContent = votes.length;
+
+            if (votes.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 mb-4">
+                        <i class="fa-solid fa-chart-simple text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-slate-700 font-medium">Aucun nouveau classement enregistré pour l'instant</p>
+                        <p class="text-xs text-slate-500 mt-1">Voici ci-dessous le classement issu des votes initiaux du tableau CryptPad :</p>
+                    </div>
+                `;
+                // Afficher le classement initial du CryptPad en attendant les nouveaux votes
+                const initialSorted = [...songs].filter(s => s.initialVotes > 0).sort((a, b) => b.initialVotes - a.initialVotes);
+                const maxInit = initialSorted[0]?.initialVotes || 1;
+                container.innerHTML += initialSorted.map((item, idx) => {
+                    const pct = Math.round((item.initialVotes / maxInit) * 100);
+                    return `
+                        <div class="p-3.5 rounded-xl border border-slate-200 bg-white">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="font-bold text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">#${idx + 1}</span>
+                                    <span class="font-semibold text-sm text-slate-900 truncate">${escapeHTML(item.title)}</span>
+                                    <span class="text-xs text-slate-500 hidden sm:inline truncate">— ${escapeHTML(item.artist)}</span>
+                                </div>
+                                <span class="text-xs font-bold text-indigo-700 shrink-0">${item.initialVotes} vote(s) CryptPad</span>
+                            </div>
+                            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                                <div class="bg-indigo-400 h-full rounded-full" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                votersList.innerHTML = `<span class="text-xs text-slate-400 italic">En attente des premiers classements sur ce formulaire.</span>`;
+                return;
+            }
+
+            // Calcul des scores (Top 10 : #1 = 10 pts, #2 = 9 pts, ..., #10 = 1 pt)
+            const scores = {};
+            const firstPlaceCounts = {};
+            songs.forEach(s => {
+                scores[s.id] = 0;
+                firstPlaceCounts[s.id] = 0;
+            });
+
+            votes.forEach(v => {
+                v.ranking.forEach((songId, idx) => {
+                    if (scores[songId] !== undefined) {
+                        scores[songId] += (MAX_RANKING_ITEMS - idx);
+                        if (idx === 0) firstPlaceCounts[songId] += 1;
+                    }
+                });
+            });
+
+            const rankedSongs = songs
+                .map(s => ({
+                    ...s,
+                    score: scores[s.id] || 0,
+                    firstPlaces: firstPlaceCounts[s.id] || 0
+                }))
+                .filter(s => s.score > 0 || s.initialVotes > 0)
+                .sort((a, b) => b.score - a.score || b.firstPlaces - a.firstPlaces || b.initialVotes - a.initialVotes);
+
+            const maxPossibleScore = votes.length * MAX_RANKING_ITEMS;
+
+            container.innerHTML = rankedSongs.map((item, idx) => {
+                const percentage = maxPossibleScore > 0 ? Math.round((item.score / maxPossibleScore) * 100) : 0;
+                const isTop3 = idx < 3 && item.score > 0;
+                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+
+                return `
+                    <div class="p-4 rounded-2xl border ${isTop3 ? 'border-indigo-200 bg-indigo-50/30' : 'border-slate-200 bg-white'}">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-3">
+                                <span class="text-lg font-bold w-8 text-center">${medal}</span>
+                                <div>
+                                    <h4 class="font-bold text-slate-900">${escapeHTML(item.title)}</h4>
+                                    <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                                        <span class="text-xs text-slate-500">${escapeHTML(item.artist || item.style)}</span>
+                                        ${getSheetBadge(item.sheetStatus, item.sheetEstimate)}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3 self-end sm:self-center">
+                                ${item.firstPlaces > 0 ? `<span class="text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-semibold">★ ${item.firstPlaces}x coup de cœur #1</span>` : ''}
+                                <div class="text-right">
+                                    <span class="text-lg font-extrabold text-indigo-700">${item.score}</span>
+                                    <span class="text-xs text-slate-400">pts</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                            <div class="bg-gradient-to-r from-indigo-500 to-purple-600 h-full rounded-full transition-all duration-500" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            votersList.innerHTML = votes.map(v => `
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium border border-slate-200">
+                    <i class="fa-solid fa-user-check text-emerald-600"></i>
+                    <strong>${escapeHTML(v.name)}</strong> (${escapeHTML(v.section)})
+                </span>
+            `).join('');
+        }
+
+        // ==========================================
+        // 7. UTILITAIRES (TOAST & SÉCURITÉ XSS)
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-emerald-900 text-white border-emerald-700',
+                error: 'bg-rose-900 text-white border-rose-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-circle-exclamation text-rose-400',
+                info: 'fa-circle-info text-indigo-400'
+            };
+
+            toast.className = `${styles[type]} border px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type]} text-base"></i><span>${escapeHTML(message)}</span>`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag]));
+        }
+    </script>
+</body>
+</html>
